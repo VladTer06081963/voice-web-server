@@ -1,0 +1,21 @@
+# Добавить этот блок в существующий docker-compose.yml
+#
+# В секцию services:
+  stt:
+    build: ./stt          # путь к папке с Dockerfile
+    container_name: stt-server
+    restart: always
+    ports:
+      - "8765:8765"
+    environment:
+      - STT_API_KEY=${STT_API_KEY}
+    volumes:
+      - stt-model-cache:/root/.cache/huggingface
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8765/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+# В секцию volumes:
+  stt-model-cache:

@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Voice</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: #0f0f0f;
+    color: #e8e8e8;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid #1e1e1e;
+  }
+  .logo { font-size: 17px; font-weight: 600; letter-spacing: -0.3px; }
+  #llm-badge {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: #1a1a2e;
+    color: #7b8cde;
+    cursor: pointer;
+    border: 1px solid #2a2a4e;
+    transition: background 0.2s;
+    user-select: none;
+  }
+  #llm-badge:active { background: #252545; }
+
+  /* Chat area */
+  #chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .bubble {
+    max-width: 85%;
+    padding: 10px 14px;
+    border-radius: 18px;
+    font-size: 15px;
+    line-height: 1.5;
+    word-break: break-word;
+    animation: fadeIn 0.2s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .bubble.user {
+    align-self: flex-end;
+    background: #1c3a5e;
+    color: #d4e8ff;
+    border-bottom-right-radius: 4px;
+  }
+  .bubble.assistant {
+    align-self: flex-start;
+    background: #1a1a1a;
+    color: #e8e8e8;
+    border-bottom-left-radius: 4px;
+  }
+  .bubble.status {
+    align-self: center;
+    background: transparent;
+    color: #555;
+    font-size: 13px;
+    padding: 4px 0;
+  }
+  .cursor {
+    display: inline-block;
+    width: 2px;
+    height: 1em;
+    background: #7b8cde;
+    margin-left: 2px;
+    vertical-align: middle;
+    animation: blink 0.7s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+  /* Bottom controls */
+  footer {
+    padding: 16px;
+    border-top: 1px solid #1e1e1e;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .input-row {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+  }
+  #text-input {
+    flex: 1;
+    background: #1a1a1a;
+    border: 1px solid #2a2a2a;
+    border-radius: 20px;
+    padding: 10px 16px;
+    color: #e8e8e8;
+    font-size: 15px;
+    resize: none;
+    max-height: 120px;
+    outline: none;
+    line-height: 1.4;
+  }
+  #text-input::placeholder { color: #444; }
+  #send-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    border: none;
+    background: #1c3a5e;
+    color: #7bb3ff;
+    font-size: 18px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  #send-btn:active { background: #254e7a; }
+
+  /* Mic button */
+  #mic-btn {
+    width: 100%;
+    height: 60px;
+    border-radius: 30px;
+    border: none;
+    background: #1a1a1a;
+    color: #888;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    transition: background 0.15s, color 0.15s;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  #mic-btn.recording {
+    background: #3a1010;
+    color: #ff6b6b;
+    animation: pulse 1s infinite;
+  }
+  @keyframes pulse {
+    0%,100% { box-shadow: 0 0 0 0 rgba(255,107,107,0.3); }
+    50%      { box-shadow: 0 0 0 10px rgba(255,107,107,0); }
+  }
+  .mic-icon { font-size: 22px; }
+  #file-mic { display: none; }
+
+  /* Connection dot */
+  #conn-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #333;
+    display: inline-block;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  #conn-dot.ok { background: #4caf50; }
+  #conn-dot.err { background: #f44; }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="logo">Voice <span id="conn-dot"></span></span>
+  <span id="llm-badge">Local</span>
+</header>
+
+<div id="chat"></div>
+
+<footer>
+  <button id="mic-btn">
+    <span class="mic-icon">🎤</span>
+    <span id="mic-label">Удержи и говори</span>
+  </button>
+  <input type="file" id="file-mic" accept="audio/*" capture="microphone">
+  <div class="input-row">
+    <textarea id="text-input" rows="1" placeholder="Или напиши сюда…"></textarea>
+    <button id="send-btn">↑</button>
+  </div>
+</footer>
+
+<script>
+const WS_URL = `ws://${location.hostname}:${location.port}`;
+let ws, mediaRec, audioChunks = [], recording = false;
+let currentAssistantBubble = null;
+
+// ── WebSocket ─────────────────────────────────────────────────────────────────
+function connect() {
+  ws = new WebSocket(WS_URL);
+  document.getElementById("conn-dot").className = "";
+
+  ws.onopen = () => {
+    document.getElementById("conn-dot").className = "ok";
+  };
+
+  ws.onclose = () => {
+    document.getElementById("conn-dot").className = "err";
+    setTimeout(connect, 2000);
+  };
+
+  ws.onmessage = ({data}) => {
+    const msg = JSON.parse(data);
+    switch (msg.type) {
+      case "llm_mode":
+        document.getElementById("llm-badge").textContent = msg.label || msg.mode;
+        break;
+
+      case "transcription":
+        addBubble("user", msg.text);
+        ws.send(JSON.stringify({type: "ask", text: msg.text}));
+        break;
+
+      case "status":
+        showStatus(msg.text);
+        break;
+
+      case "llm_chunk":
+        appendAssistant(msg.text);
+        break;
+
+      case "llm_done":
+        finalizeAssistant();
+        break;
+
+      case "tts_audio":
+        playAudio(msg.data, msg.mime);
+        clearStatus();
+        break;
+
+      case "error":
+        clearStatus();
+        addBubble("status", "⚠️ " + msg.text);
+        break;
+    }
+  };
+}
+
+// ── UI helpers ────────────────────────────────────────────────────────────────
+function addBubble(role, text) {
+  const el = document.createElement("div");
+  el.className = `bubble ${role}`;
+  el.textContent = text;
+  document.getElementById("chat").appendChild(el);
+  el.scrollIntoView({behavior: "smooth"});
+  return el;
+}
+
+let statusEl = null;
+function showStatus(text) {
+  if (!statusEl) { statusEl = addBubble("status", ""); }
+  statusEl.textContent = text;
+  statusEl.scrollIntoView({behavior: "smooth"});
+}
+function clearStatus() {
+  if (statusEl) { statusEl.remove(); statusEl = null; }
+}
+
+function appendAssistant(chunk) {
+  if (!currentAssistantBubble) {
+    clearStatus();
+    currentAssistantBubble = addBubble("assistant", "");
+    const cursor = document.createElement("span");
+    cursor.className = "cursor";
+    cursor.id = "stream-cursor";
+    currentAssistantBubble.appendChild(cursor);
+  }
+  const cursor = document.getElementById("stream-cursor");
+  cursor.insertAdjacentText("beforebegin", chunk);
+  currentAssistantBubble.scrollIntoView({behavior: "smooth"});
+}
+
+function finalizeAssistant() {
+  if (currentAssistantBubble) {
+    const cursor = document.getElementById("stream-cursor");
+    if (cursor) cursor.remove();
+    currentAssistantBubble = null;
+  }
+}
+
+// ── Audio playback ────────────────────────────────────────────────────────────
+function playAudio(b64, mime) {
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const blob = new Blob([bytes], {type: mime || "audio/wav"});
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
+  audio.play().catch(e => console.warn("play:", e));
+  audio.onended = () => URL.revokeObjectURL(url);
+}
+
+// ── Microphone recording ──────────────────────────────────────────────────────
+const hasMediaDevices = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+async function sendAudioBlob(blob, mime) {
+  const buf = await blob.arrayBuffer();
+  const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+  ws.send(JSON.stringify({type: "audio", data: b64, mime}));
+  showStatus("Транскрибирую…");
+}
+
+// Режим 1: getUserMedia (HTTPS / localhost)
+async function startRecording() {
+  if (recording) return;
+  recording = true;
+  audioChunks = [];
+  document.getElementById("mic-btn").classList.add("recording");
+  document.getElementById("mic-label").textContent = "Слушаю… (отпусти)";
+  const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+  mediaRec = new MediaRecorder(stream);
+  mediaRec.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+  mediaRec.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop());
+    const mime = mediaRec.mimeType || "audio/webm";
+    await sendAudioBlob(new Blob(audioChunks, {type: mime}), mime);
+  };
+  mediaRec.start();
+}
+
+function stopRecording() {
+  if (!recording) return;
+  recording = false;
+  document.getElementById("mic-btn").classList.remove("recording");
+  document.getElementById("mic-label").textContent = "Удержи и говори";
+  if (mediaRec && mediaRec.state !== "inactive") mediaRec.stop();
+}
+
+// Режим 2: нативный рекордер через <input capture> (HTTP)
+const fileMic = document.getElementById("file-mic");
+fileMic.addEventListener("change", async () => {
+  const file = fileMic.files[0];
+  if (!file) return;
+  await sendAudioBlob(file, file.type || "audio/mp4");
+  fileMic.value = "";
+});
+
+// ── Mic button events ─────────────────────────────────────────────────────────
+const micBtn = document.getElementById("mic-btn");
+
+if (hasMediaDevices) {
+  micBtn.addEventListener("pointerdown",  e => { e.preventDefault(); startRecording(); });
+  micBtn.addEventListener("pointerup",    e => { e.preventDefault(); stopRecording(); });
+  micBtn.addEventListener("pointerleave", e => { stopRecording(); });
+} else {
+  // HTTP — открываем нативный рекордер Android
+  document.getElementById("mic-label").textContent = "Записать голос";
+  micBtn.addEventListener("click", () => fileMic.click());
+}
+
+// ── Text input ────────────────────────────────────────────────────────────────
+function sendText() {
+  const inp = document.getElementById("text-input");
+  const text = inp.value.trim();
+  if (!text || !ws || ws.readyState !== 1) return;
+  inp.value = "";
+  inp.style.height = "";
+  addBubble("user", text);
+  ws.send(JSON.stringify({type: "ask", text}));
+  showStatus("Думаю…");
+}
+
+document.getElementById("send-btn").onclick = sendText;
+document.getElementById("text-input").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendText(); }
+});
+document.getElementById("text-input").addEventListener("input", function() {
+  this.style.height = "auto";
+  this.style.height = Math.min(this.scrollHeight, 120) + "px";
+});
+
+// ── LLM switch ────────────────────────────────────────────────────────────────
+document.getElementById("llm-badge").onclick = () => {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({type: "switch_llm"}));
+};
+
+connect();
+</script>
+</body>
+</html>

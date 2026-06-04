@@ -1,0 +1,7 @@
+cert.pem
+key.pem
+*.log
+.env
+__pycache__/
+*.pyc
+.DS_Store
